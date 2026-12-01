@@ -9,11 +9,12 @@ import {
 // ============================================================================
 // ⚙️ DEV MODE CONFIGURATION (ตั้งเป็น false เมื่อต้องการ Deploy ขึ้นเว็บจริง)
 // ============================================================================
-const IS_DEV_MODE = true;
+const IS_DEV_MODE = false;
 const DEV_LINE_USER_ID = "Uee9e25daa4093ff804637d5c55c6be03";
 
 const STORAGE_KEY = "kbs_user_session";
 let pendingLineProfile = null;
+let cachedUnregisteredList = [];
 
 document.addEventListener("DOMContentLoaded", async () => {
   // --------------------------------------------------------------------------
@@ -30,7 +31,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         const pictureUrl = committeeData.picture || committeeData.pictureUrl || "https://cdn-icons-png.flaticon.com/512/149/149071.png";
         createSessionAndProceed(committeeData, pictureUrl);
       } else {
-        // กรณีไม่พบในระบบ หรือ status ยังไม่เป็น "done" -> จำลองเปิดหน้าลงทะเบียน
         pendingLineProfile = {
           userId: DEV_LINE_USER_ID,
           displayName: "ผู้ใช้งานทดสอบ (Dev Mode)",
@@ -74,8 +74,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btn-line-login").addEventListener("click", startLineLogin);
 });
 
-let cachedUnregisteredList = [];
-
 function startLineLogin() {
   const returnUrl = new URLSearchParams(window.location.search).get("redirect");
   if (returnUrl) sessionStorage.setItem("kbs_return_url", returnUrl);
@@ -117,7 +115,6 @@ async function processLineCallback(code) {
     const committeeData = await getCommitteeByLineId(lineProfile.userId);
 
     if (committeeData) {
-      // บันทึก Audit Log การเข้าสู่ระบบ
       await insertAuditLog("LOGIN", "เข้าสู่ระบบผ่าน KBS Portal", {
         id: lineProfile.userId,
         name: committeeData.name,
@@ -125,7 +122,6 @@ async function processLineCallback(code) {
       });
       createSessionAndProceed(committeeData, lineProfile.pictureUrl || "");
     } else {
-      // ยังไม่เคยลงทะเบียน -> เปิดหน้า Dropdown เลือกรายชื่อ
       pendingLineProfile = lineProfile;
       await openRegistrationView(lineProfile);
     }
@@ -140,25 +136,54 @@ async function openRegistrationView(lineProfile) {
   document.getElementById("reg-line-name").textContent = lineProfile.displayName;
 
   const searchInput = document.getElementById("committee-search");
+  const hiddenSelect = document.getElementById("committee-select");
+  const dropdownEl = document.getElementById("committee-dropdown");
+  const clearBtn = document.getElementById("btn-clear-search");
+
   searchInput.value = "";
+  hiddenSelect.value = "";
+  clearBtn.style.display = "none";
 
   cachedUnregisteredList = await getUnregisteredCommittees();
-  renderCommitteeOptions("");
+  renderCommitteeDropdown("");
 
-  // กรองรายชื่อทันทีที่พิมพ์ (รองรับการพิมพ์เว้นวรรค เช่น "วิชชา ไชย")
   searchInput.oninput = (e) => {
-    renderCommitteeOptions(e.target.value);
+    hiddenSelect.value = "";
+    searchInput.style.borderColor = "#cbd5e1";
+    clearBtn.style.display = e.target.value ? "block" : "none";
+    renderCommitteeDropdown(e.target.value);
+    dropdownEl.style.display = "block";
   };
+
+  searchInput.onfocus = () => {
+    renderCommitteeDropdown(searchInput.value);
+    dropdownEl.style.display = "block";
+  };
+
+  clearBtn.onclick = () => {
+    searchInput.value = "";
+    hiddenSelect.value = "";
+    searchInput.style.borderColor = "#cbd5e1";
+    clearBtn.style.display = "none";
+    renderCommitteeDropdown("");
+    dropdownEl.style.display = "block";
+    searchInput.focus();
+  };
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#register-view div[style*='position: relative']")) {
+      dropdownEl.style.display = "none";
+    }
+  });
 
   document.getElementById("btn-confirm-register").onclick = confirmRegistration;
   showView("register-view");
-  searchInput.focus();
 }
 
 async function confirmRegistration() {
   const docId = document.getElementById("committee-select").value;
   if (!docId) {
-    alert("กรุณาเลือกรายชื่อของท่านก่อนกดยืนยัน");
+    alert("กรุณาเลือกรายชื่อของท่านจากรายการก่อนกดยืนยัน");
     return;
   }
 
@@ -167,10 +192,8 @@ async function confirmRegistration() {
   btn.textContent = "กำลังบันทึกข้อมูล...";
 
   try {
-    // เรียกใช้ registerCommitteeLineId จาก firestore.js (อัปเดต line_user_id + status: "done")
     const updatedCommittee = await registerCommitteeLineId(docId, pendingLineProfile.userId);
 
-    // บันทึก Audit Log การลงทะเบียนครั้งแรก
     await insertAuditLog("REGISTER", `ลงทะเบียนผูกบัญชี LINE ครั้งแรก (${updatedCommittee.name})`, {
       id: pendingLineProfile.userId,
       name: updatedCommittee.name,
@@ -221,7 +244,6 @@ function renderPortal(session) {
   document.getElementById("user-pos").textContent = user.pos ? `${user.pos} (${user.role})` : user.role.toUpperCase();
   document.getElementById("user-avatar").src = user.picture || "https://via.placeholder.com/48";
 
-  // 1. แสดงปุ่มจัดการสิทธิ์สำหรับ Admin และผูก Event กดไปหน้า role.html
   if (user.role === "admin") {
     const btnAdmin = document.getElementById("btn-admin");
     if (btnAdmin) {
@@ -260,7 +282,6 @@ function renderPortal(session) {
     grid.appendChild(card);
   });
 
-  // 2. ใช้ onclick แทน addEventListener เพื่อป้องกันการผูก Event ซ้ำ
   document.getElementById("btn-logout").onclick = () => {
     localStorage.removeItem(STORAGE_KEY);
     location.reload();
@@ -275,11 +296,13 @@ function showView(viewId) {
   });
 }
 
-function renderCommitteeOptions(keyword) {
-  const selectEl = document.getElementById("committee-select");
+function renderCommitteeDropdown(keyword) {
+  const dropdownEl = document.getElementById("committee-dropdown");
   const countEl = document.getElementById("committee-match-count");
+  const searchInput = document.getElementById("committee-search");
+  const hiddenSelect = document.getElementById("committee-select");
+  const clearBtn = document.getElementById("btn-clear-search");
 
-  // แยกคำค้นหาด้วยช่องว่าง เพื่อให้พิมพ์ "ชื่อ นามสกุล" แบบไม่ต้องพิมพ์คำนำหน้าได้
   const terms = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
   const filtered = cachedUnregisteredList.filter((item) => {
@@ -288,39 +311,34 @@ function renderCommitteeOptions(keyword) {
     return terms.every((term) => fullText.includes(term));
   });
 
-  selectEl.innerHTML = "";
-
-  if (filtered.length === 0) {
-    selectEl.innerHTML = '<option value="">-- ไม่พบรายชื่อที่ตรงกับคำค้นหา --</option>';
-    if (countEl) countEl.textContent = "พบ 0 รายการ";
-    return;
-  }
-
-  // ถ้ากรองแล้วเหลือ 1 คนพอดี ให้เลือกชื่อนั้นให้อัตโนมัติทันที
-  if (filtered.length === 1 && terms.length > 0) {
-    const item = filtered[0];
-    const option = document.createElement("option");
-    option.value = item.docId;
-    option.textContent = item.pos ? `${item.name} (${item.pos})` : item.name;
-    option.selected = true;
-    selectEl.appendChild(option);
-    if (countEl) countEl.textContent = "พบ 1 รายการ (เลือกอัตโนมัติ)";
-    return;
-  }
-
-  const defaultOpt = document.createElement("option");
-  defaultOpt.value = "";
-  defaultOpt.textContent = `-- กรุณาเลือกชื่อของท่าน (${filtered.length} รายชื่อ) --`;
-  selectEl.appendChild(defaultOpt);
-
-  filtered.forEach((item) => {
-    const option = document.createElement("option");
-    option.value = item.docId;
-    option.textContent = item.pos ? `${item.name} (${item.pos})` : item.name;
-    selectEl.appendChild(option);
-  });
+  dropdownEl.innerHTML = "";
 
   if (countEl) {
     countEl.textContent = terms.length > 0 ? `พบ ${filtered.length} รายการ` : `ทั้งหมด ${filtered.length} รายการ`;
   }
+
+  if (filtered.length === 0) {
+    dropdownEl.innerHTML = `<li style="padding:12px; text-align:center; color:#64748b; font-size:14px;">ไม่พบรายชื่อที่ตรงกับ "${keyword}"</li>`;
+    return;
+  }
+
+  filtered.forEach((item) => {
+    const li = document.createElement("li");
+    const labelText = item.pos ? `${item.name} (${item.pos})` : item.name;
+    li.style.cssText = "padding:10px 12px; border-radius:8px; cursor:pointer; font-size:15px; color:#1e293b; transition:background 0.15s;";
+    li.innerHTML = `<strong>${item.name}</strong>${item.pos ? ` <span style="color:#64748b; font-size:13px;">(${item.pos})</span>` : ""}`;
+
+    li.onmouseenter = () => (li.style.background = "#eff6ff");
+    li.onmouseleave = () => (li.style.background = "transparent");
+
+    li.onclick = () => {
+      searchInput.value = labelText;
+      hiddenSelect.value = item.docId;
+      searchInput.style.borderColor = "#10b981";
+      clearBtn.style.display = "block";
+      dropdownEl.style.display = "none";
+    };
+
+    dropdownEl.appendChild(li);
+  });
 }
