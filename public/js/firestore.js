@@ -9,10 +9,11 @@ import {
   where, 
   getDocs, 
   setDoc, 
-  serverTimestamp 
+  serverTimestamp,
+  onSnapshot 
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// Firebase Web Configuration (ชุดเดียวกับ kbs-pay-system)
+// Firebase Web Configuration
 const firebaseConfig = {
   apiKey: "AIzaSyAKSRFvMlS-ZYgnGw8Ik3F34NUU9udw9tw",
   authDomain: "studio-1060072528-ff5ab.firebaseapp.com",
@@ -25,13 +26,36 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 
-// ============================================================================
-// 🛡️ USER PERMISSIONS (COMMITTEES) & AUDIT LOGS
-// ============================================================================
+// ==================== AUTO FORCE RELOAD ON NEW DEPLOY ====================
+const APP_BUILD_VERSION = "01122026-v1"; // เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
 
-/**
- * ตรวจสอบสิทธิ์ผู้ใช้งานจาก LINE User ID ใน collection 'committees'
- */
+onSnapshot(doc(db, "system_config", "app_version"), async (docSnap) => {
+  if (!docSnap.exists()) return;
+  const latestVersion = String(docSnap.data().version || "").trim();
+  const reloadKey = `reloaded_for_${latestVersion}`;
+
+  if (latestVersion && latestVersion !== APP_BUILD_VERSION && !sessionStorage.getItem(reloadKey)) {
+    console.warn(`🔄 พบอัปเดตระบบใหม่ (${APP_BUILD_VERSION} -> ${latestVersion}) กำลังล้างแคชและรีเฟรช...`);
+    sessionStorage.setItem(reloadKey, "true");
+
+    // ล้าง Cache Storage ของเบราว์เซอร์ (ถ้ามี)
+    if ("caches" in window) {
+      try {
+        const cacheNames = await caches.keys();
+        await Promise.all(cacheNames.map((name) => caches.delete(name)));
+      } catch (e) {
+        console.warn("Clear cache warning:", e);
+      }
+    }
+
+    // เติม ?v=เลขเวอร์ชัน เพื่อบังคับให้ LINE Browser / Chrome โหลดไฟล์ HTML ใหม่จาก Server
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", latestVersion);
+    window.location.replace(url.toString());
+  }
+});
+
+
 export async function getCommitteeByLineId(lineUserId) {
   try {
     const q = query(

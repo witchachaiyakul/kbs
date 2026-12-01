@@ -1,4 +1,4 @@
-import { getAllCommittees, updateCommitteeDropdown, insertAuditLog } from "./firestore.js";
+import { getAllCommittees, updateCommitteeDropdown, insertAuditLog } from "./firestore.js?v=01122026-v1";
 
 const STORAGE_KEY = "kbs_user_session";
 let allCommittees = [];
