@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "kbs-gm",
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

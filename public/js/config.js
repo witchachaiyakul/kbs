@@ -14,6 +14,21 @@ export const KBS_CONFIG = {
       url: new URL("./general/", window.location.href).href, // Domain เดียวกัน
       isExternalUrl: false
     },
+        {
+      id: "pay",
+      name: "งานงบประมาณ",
+      desc: "พิมพ์เบิกจ่าย พัสดุ หรือกลุ่มบริหารงบประมาณ",
+      url: new URL("./pay/", window.location.href).href,// 👈 เปลี่ยนเป็นโฟลเดอร์ย่อยใน Host เดียวกัน
+      isExternalUrl: false                // 👈 เปลี่ยนเป็น false
+    }
+            /* ปิดแสดงผลชั่วคราว
+    {
+      id: "academic",
+      name: "งานวิชาการ",
+      desc: "ส่งแผน หรือกลุ่มวิชาการ",
+      url: "https://kbs-gm.web.app/academic/",
+      isExternalUrl: false
+    }
     {
       id: "hr",
       name: "งานบุคคล",
@@ -21,13 +36,6 @@ export const KBS_CONFIG = {
       url: "https://kbs-gm.web.app/hr/",   // Domain เดียวกัน
       isExternalUrl: false
     },
-    {
-      id: "pay",
-      name: "งานงบประมาณ",
-      desc: "พิมพ์เบิกจ่าย พัสดุ หรือกลุ่มบริหารงบประมาณ",
-      url: new URL("./pay/", window.location.href).href,// 👈 เปลี่ยนเป็นโฟลเดอร์ย่อยใน Host เดียวกัน
-      isExternalUrl: false                // 👈 เปลี่ยนเป็น false
-    }
         /* ปิดแสดงผลชั่วคราว
     {
       id: "academic",

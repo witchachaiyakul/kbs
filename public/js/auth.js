@@ -9,7 +9,7 @@ import {
 // ============================================================================
 // ⚙️ DEV MODE CONFIGURATION (ตั้งเป็น false เมื่อต้องการ Deploy ขึ้นเว็บจริง)
 // ============================================================================
-const IS_DEV_MODE = true;
+const IS_DEV_MODE = false;
 const DEV_LINE_USER_ID = "Uee9e25daa4093ff804637d5c55c6be03";
 
 const STORAGE_KEY = "kbs_user_session";
