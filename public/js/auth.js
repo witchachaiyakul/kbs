@@ -13,8 +13,10 @@ const IS_DEV_MODE = false;
 const DEV_LINE_USER_ID = "Uee9e25daa4093ff804637d5c55c6be03";
 
 const STORAGE_KEY = "kbs_user_session";
+const RETURN_URL_KEY = "kbs_return_url";
 let pendingLineProfile = null;
 let cachedUnregisteredList = [];
+let isDropdownOutsideBound = false;
 
 document.addEventListener("DOMContentLoaded", async () => {
   // --------------------------------------------------------------------------
@@ -50,6 +52,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   // --------------------------------------------------------------------------
   const urlParams = new URLSearchParams(window.location.search);
   const code = urlParams.get("code");
+  const incomingRedirect = urlParams.get("redirect");
+
+  if (incomingRedirect) {
+    localStorage.setItem(RETURN_URL_KEY, incomingRedirect);
+  }
 
   // 1. กรณีเพิ่งกลับมาจาก LINE Login
   if (code) {
@@ -61,22 +68,29 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 2. ตรวจสอบ Session เดิมในเครื่อง
   const rawSession = localStorage.getItem(STORAGE_KEY);
   if (rawSession) {
-    const session = JSON.parse(rawSession);
-    if (!session.expiresAt || Date.now() < session.expiresAt) {
-      handleRedirectOrRender(session);
-      return;
+    try {
+      const session = JSON.parse(rawSession);
+      if (session && session.user && (!session.expiresAt || Date.now() < session.expiresAt)) {
+        handleRedirectOrRender(session);
+        return;
+      }
+    } catch (e) {
+      console.warn("⚠️ Session เดิมไม่สมบูรณ์ กำลังล้างค่า:", e);
     }
     localStorage.removeItem(STORAGE_KEY);
   }
 
   // 3. แสดงหน้า Login
   showView("login-view");
-  document.getElementById("btn-line-login").addEventListener("click", startLineLogin);
+  const btnLineLogin = document.getElementById("btn-line-login");
+  if (btnLineLogin) {
+    btnLineLogin.addEventListener("click", startLineLogin);
+  }
 });
 
 function startLineLogin() {
   const returnUrl = new URLSearchParams(window.location.search).get("redirect");
-  if (returnUrl) sessionStorage.setItem("kbs_return_url", returnUrl);
+  if (returnUrl) localStorage.setItem(RETURN_URL_KEY, returnUrl);
 
   const state = Math.random().toString(36).substring(2);
   const lineAuthUrl = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${KBS_CONFIG.LINE_CHANNEL_ID}&redirect_uri=${encodeURIComponent(KBS_CONFIG.REDIRECT_URI)}&state=${state}&scope=profile%20openid`;
@@ -132,7 +146,7 @@ async function processLineCallback(code) {
 }
 
 async function openRegistrationView(lineProfile) {
-  document.getElementById("reg-avatar").src = lineProfile.pictureUrl || "https://via.placeholder.com/72";
+  document.getElementById("reg-avatar").src = lineProfile.pictureUrl || "https://cdn-icons-png.flaticon.com/512/149/149071.png";
   document.getElementById("reg-line-name").textContent = lineProfile.displayName;
 
   const searchInput = document.getElementById("committee-search");
@@ -170,11 +184,14 @@ async function openRegistrationView(lineProfile) {
     searchInput.focus();
   };
 
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest("#register-view div[style*='position: relative']")) {
-      dropdownEl.style.display = "none";
-    }
-  });
+  if (!isDropdownOutsideBound) {
+    isDropdownOutsideBound = true;
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#register-view div[style*='position: relative']")) {
+        dropdownEl.style.display = "none";
+      }
+    });
+  }
 
   document.getElementById("btn-confirm-register").onclick = confirmRegistration;
   showView("register-view");
@@ -226,14 +243,30 @@ function createSessionAndProceed(committeeData, pictureUrl) {
   handleRedirectOrRender(session);
 }
 
+function isSafeRedirectUrl(urlStr) {
+  try {
+    const parsed = new URL(urlStr, window.location.origin);
+    return (
+      parsed.origin === window.location.origin ||
+      parsed.hostname.endsWith(".web.app") ||
+      parsed.hostname.endsWith(".firebaseapp.com") ||
+      ["localhost", "127.0.0.1"].includes(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function handleRedirectOrRender(session) {
-  const returnUrl = sessionStorage.getItem("kbs_return_url");
+  const returnUrl = localStorage.getItem(RETURN_URL_KEY);
   if (returnUrl) {
-    sessionStorage.removeItem("kbs_return_url");
-    const token = btoa(unescape(encodeURIComponent(JSON.stringify(session))));
-    const separator = returnUrl.includes("?") ? "&" : "?";
-    window.location.href = `${returnUrl}${separator}token=${token}`;
-    return;
+    localStorage.removeItem(RETURN_URL_KEY);
+    if (isSafeRedirectUrl(returnUrl)) {
+      const token = btoa(unescape(encodeURIComponent(JSON.stringify(session))));
+      const separator = returnUrl.includes("?") ? "&" : "?";
+      window.location.href = `${returnUrl}${separator}token=${token}`;
+      return;
+    }
   }
   renderPortal(session);
 }
@@ -242,7 +275,7 @@ function renderPortal(session) {
   const user = session.user;
   document.getElementById("user-name").textContent = user.name;
   document.getElementById("user-pos").textContent = user.pos ? `${user.pos} (${user.role})` : user.role.toUpperCase();
-  document.getElementById("user-avatar").src = user.picture || "https://via.placeholder.com/48";
+  document.getElementById("user-avatar").src = user.picture || "https://cdn-icons-png.flaticon.com/512/149/149071.png";
 
   if (user.role === "admin") {
     const btnAdmin = document.getElementById("btn-admin");
@@ -284,6 +317,7 @@ function renderPortal(session) {
 
   document.getElementById("btn-logout").onclick = () => {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(RETURN_URL_KEY);
     location.reload();
   };
 
