@@ -27,7 +27,7 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 
 // ==================== AUTO FORCE RELOAD ON NEW DEPLOY ====================
-const APP_BUILD_VERSION = "03122026-v3"; // เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
+const APP_BUILD_VERSION = "04122026-v4"; // เปลี่ยนเลขนี้ให้ตรงกับ Firestore ก่อน Deploy
 
 onSnapshot(doc(db, "system_config", "app_version"), async (docSnap) => {
   if (!docSnap.exists()) return;

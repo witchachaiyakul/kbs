@@ -1,10 +1,10 @@
-import { KBS_CONFIG } from "./config.js?v=03122026-v3";
+import { KBS_CONFIG } from "./config.js?v=04122026-v4";
 import { 
   getCommitteeByLineId, 
   getUnregisteredCommittees, 
   registerCommitteeLineId, 
   insertAuditLog 
-} from "./firestore.js?v=03122026-v3";
+} from "./firestore.js?v=04122026-v4";
 
 // ============================================================================
 // ⚙️ DEV MODE CONFIGURATION (ตั้งเป็น false เมื่อต้องการ Deploy ขึ้นเว็บจริง)
